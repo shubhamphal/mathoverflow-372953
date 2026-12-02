@@ -1,0 +1,593 @@
+\documentclass[11pt,reqno]{amsart}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=1.1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{enumitem}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\Rlim}{R^1\!\varprojlim}
+\newcommand{\disc}{\mathrm{disc}}
+\newcommand{\Spec}{\mathrm{Spec}}
+\newcommand{\coker}{\mathrm{coker}}
+\newcommand{\im}{\mathrm{im}}
+\newcommand{\id}{\mathrm{id}}
+\newcommand{\leandecl}[2]{\texttt{#1} (line~#2)}
+
+\title[First Derived Inverse Limits and Tensor Products Over Coherent Rings]{First Derived Inverse Limits Do Not Preserve Vanishing\\Under Tensor Products Over Coherent Rings:\\A Disproof of MathOverflow Question 372953}
+
+\author{Shubham Milind Phal}
+\author{Gemini (Google DeepMind)}
+\date{December 2026}
+
+\subjclass[2020]{Primary 13D07, 16E50; Secondary 18G10, 13C11, 06E15}
+\keywords{Derived inverse limit, $\varprojlim^1$, coherent ring, von Neumann regular ring, Boolean ring, flat module, projective module, Mittag-Leffler condition, Stone--Čech corona}
+
+\begin{document}
+
+\begin{abstract}
+We answer a question posed by David Hansen (MathOverflow question~372953, September~2020) in the negative: over a coherent commutative ring $R$, the vanishing $\Rlim_n M_n = 0$ and $\Rlim_n N_n = 0$ for two countable inverse towers $(M_n, f_n)$ and $(N_n, g_n)$ of finitely generated flat $R$-modules does not imply $\Rlim_n (M_n \otimes_R N_n) = 0$.
+In fact, for every field $K$, we consider the commutative von Neumann regular \emph{tail-coupled ring} $R_K \subseteq \prod_{\N \times \{0, 1\}} K$ consisting of functions $a$ for which $\{k \in \N : a(k, 0) \ne a(k, 1)\}$ is finite (a commutative Boolean ring when $K = \F_2$), and construct two decreasing inclusion towers $M_n = e_{0, n} R_K$ and $N_n = e_{1, n} R_K$ of principal idempotent ideals—hence cyclic, finitely presented, projective, and flat $R_K$-modules—satisfying $\Rlim_n M_n = 0$ and $\Rlim_n N_n = 0$ while $\Rlim_n (M_n \otimes_{R_K} N_n) \cong K^{\N} / K^{(\N)} \ne 0$.
+Geometrically, for $K = \F_2$, $\Spec(R_{\F_2})$ is obtained by gluing two copies of $\beta\N$ along their common corona $\beta\N \setminus \N$, where each discrete branch $\N \times \{b\}$ is $C^*$-embedded while their union $\N \times \{0, 1\}$ is not.
+We complement the counterexample with a positive sharpness theorem for surjective (and Mittag-Leffler) towers, discuss cardinality and Noetherian/Artinian constraints, and formalize the main disproof across every universe level in Lean~4 over Mathlib with zero non-standard axioms.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+The interplay between countable inverse limits and tensor products over coherent rings lies at the heart of homological algebra and of completed and condensed module categories.
+By Chase's theorem~\cite{Cha60}, a commutative ring $R$ is coherent—meaning that every finitely generated ideal of $R$ is finitely presented as an $R$-module—if and only if every direct product $\prod_{i \in I} F_i$ of flat $R$-modules is flat; in particular, if $(M_n, f_n)_{n \ge 0}$ is a countable inverse tower of flat $R$-modules with $\Rlim_n M_n = 0$, the Roos--Milnor short exact sequence
+\[
+  0 \longrightarrow \varprojlim_{n} M_n \longrightarrow \prod_{n=0}^{\infty} M_n \xrightarrow{\;\Delta_f\;} \prod_{n=0}^{\infty} M_n \longrightarrow 0,
+  \qquad (\Delta_f(x))_n := x_n - f_n(x_{n+1}),
+\]
+exhibits $\varprojlim_n M_n$ as a pure (and whenever the terms are flat and $\Rlim_n M_n = 0$, in many geometric settings well-behaved) kernel between flat $R$-modules~\cite{Roo61,Jen72,Wei94}.
+When the towers $(M_n)$ and $(N_n)$ satisfy the Mittag-Leffler condition, their termwise tensor product $(M_n \otimes_R N_n, f_n \otimes g_n)$ again satisfies the Mittag-Leffler condition and therefore has vanishing $\Rlim$.
+Even beyond the Mittag-Leffler regime, Emmanouil~\cite{Emm96} proved that a countable tower $(M_n)$ satisfies the Mittag-Leffler condition if and only if $\Rlim_n (M_n \otimes_R E) = 0$ for \emph{every} constant $R$-module $E$ (with the decisive test module being the infinite direct sum $E = R^{(\N)}$), whereas tensoring with any \emph{finitely presented} flat (i.e., finitely generated projective) constant module $P$ always preserves $\Rlim_n M_n = 0$ since $-\otimes_R P$ commutes with arbitrary products.
+
+Motivated by these permanence properties, David Hansen asked in September~2020 on MathOverflow~\cite{Han20} whether $\Rlim$-vanishing is preserved under termwise tensor products of two varying towers of finitely generated flat modules over a coherent ring:
+
+\begin{quote}
+\emph{Let $R$ be a coherent ring, and let $(M_n)$ and $(N_n)$ be inverse systems of finitely generated flat $R$-modules with $\Rlim_n M_n = \Rlim_n N_n = 0$. Does $\Rlim_n (M_n \otimes_R N_n) = 0$?}
+\end{quote}
+
+Recall the precise module-theoretic definitions used throughout this paper and in our Lean~4 formalization \texttt{Mathoverflow372953.lean} (in namespace \texttt{Mathoverflow372953}).
+
+\begin{definition}[Coherence and $\Rlim$-vanishing; \leandecl{IsCoherent}{59}, \leandecl{Lim1Zero}{63}]\label{def:basic}
+Let $R$ be a commutative ring.
+\begin{enumerate}[label=\textup{(\roman*)},nosep]
+  \item The ring $R$ is \emph{coherent} if every finitely generated ideal $I \subseteq R$ is finitely presented as an $R$-module.
+  \item A \emph{(countable) inverse tower} of $R$-modules consists of a family $(M_n)_{n \in \N}$ of $R$-modules together with $R$-linear transition maps $f_n : M_{n+1} \to M_n$ for all $n \in \N$. Its \emph{Roos--Milnor shift map} is the $R$-linear endomorphism
+  \[
+    \Delta_f : \prod_{n \in \N} M_n \longrightarrow \prod_{n \in \N} M_n, \qquad (\Delta_f(x))_n := x_n - f_n(x_{n+1}).
+  \]
+  The first derived inverse limit of $(M_n, f_n)$ is $\Rlim_n M_n := \coker(\Delta_f)$, so we say that $\Rlim_n M_n = 0$ (written $\texttt{Lim1Zero}\ M\ f$) if and only if $\Delta_f$ is surjective.
+\end{enumerate}
+For two inverse towers $(M_n, f_n)$ and $(N_n, g_n)$ of $R$-modules, their \emph{termwise tensor product} is the inverse tower $(M_n \otimes_R N_n,\, f_n \otimes g_n)_{n \in \N}$.
+\end{definition}
+
+As is standard for $\N$-indexed towers of $R$-modules (see~\cite{Roo61}, \cite[\S1]{Jen72}, \cite[Corollary~3.5.4]{Wei94}, and \cite[Tags~07KW, 091D]{Stacks}), the Roos--Milnor cokernel $\coker(\Delta_f)$ is canonically isomorphic to the value of the first right derived functor of $\varprojlim : \mathrm{Mod}(R)^{\N^{\mathrm{op}}} \to \mathrm{Mod}(R)$, and indexing by $\N = \{0, 1, 2, \dots\}$ rather than $\mathbb{Z}_{\ge 1}$ is immaterial up to reindexing $n \mapsto n + 1$.
+
+Our main result answers Hansen's question in the negative, even under the strongest simultaneous regularity assumptions on $R$ and on the modules $M_n, N_n$: one may take $R$ to be a commutative Boolean ring (or more generally a commutative von Neumann regular algebra over an arbitrary field $K$), and every $M_n$ and $N_n$ to be a cyclic, finitely presented, projective direct summand of $R$.
+
+\begin{theorem}[Disproof of MathOverflow 372953; \leandecl{mathoverflow\_\allowbreak{}372953}{495}]\label{thm:main}
+It is false that for every coherent commutative ring $R$ and every pair of countable inverse towers $(M_n, f_n)$ and $(N_n, g_n)$ of finitely generated flat $R$-modules satisfying $\Rlim_n M_n = 0$ and $\Rlim_n N_n = 0$, the termwise tensor product $(M_n \otimes_R N_n, f_n \otimes g_n)$ satisfies $\Rlim_n (M_n \otimes_R N_n) = 0$.
+\end{theorem}
+
+Theorem~\ref{thm:main} is obtained by specializing $K = \F_2$ (lifted to an arbitrary type universe in Lean~4 via \texttt{ULift}) in the following explicit construction valid over every field $K$.
+
+\begin{theorem}[Tail-coupled counterexample; \leandecl{tailCoupleRing\_\allowbreak{}counterexample}{473}]\label{thm:field}
+Let $K$ be any field, and define the subset $R_K \subseteq \prod_{\N \times \{0, 1\}} K$ by
+\begin{equation}\label{eq:RK}
+  R_K := \bigl\{a : \N \times \{0, 1\} \to K \;\big|\; \disc(a) := \{k \in \N : a(k, 0) \ne a(k, 1)\} \text{ is finite}\bigr\},
+\end{equation}
+with pointwise ring operations.
+For each $b \in \{0, 1\}$ and $n \in \N$, let $e_{b, n} \in R_K$ be given by
+\begin{equation}\label{eq:ebn}
+  e_{b, n}(k, c) := \begin{cases} 0 & \text{if } c = b \text{ and } k < n, \\ 1 & \text{otherwise}, \end{cases}
+\end{equation}
+and let $E_{b, n} := e_{b, n} R_K \subseteq R_K$ be the principal ideal generated by $e_{b, n}$, with inclusion transitions $\iota_{b, n} : E_{b, n+1} \hookrightarrow E_{b, n}$.
+Set $(M_n, f_n) := (E_{0, n}, \iota_{0, n})$ and $(N_n, g_n) := (E_{1, n}, \iota_{1, n})$.
+Then:
+\begin{enumerate}[label=\textup{(\roman*)},nosep]
+  \item $R_K$ is a commutative von Neumann regular subring of $\prod_{\N \times \{0, 1\}} K$ (and a Boolean ring when $K = \F_2$; \leandecl{isBoolean\_\allowbreak{}tailCoupleRing\_\allowbreak{}zmod2}{225}), hence every finitely generated ideal of $R_K$ is generated by a single idempotent and $R_K$ is coherent \textup{(}\leandecl{isCoherent\_\allowbreak{}tailCoupleRing}{219}\textup{)};
+  \item for every $n \in \N$, $M_n$ and $N_n$ are cyclic, finitely presented, projective, finitely generated, and flat $R_K$-modules;
+  \item $\Rlim_n M_n = 0$ and $\Rlim_n N_n = 0$ \textup{(}\leandecl{lim1Zero\_\allowbreak{}towerMod}{316}\textup{)};
+  \item $\Rlim_n (M_n \otimes_{R_K} N_n) \ne 0$ \textup{(}\leandecl{not\_\allowbreak{}lim1Zero\_\allowbreak{}tensor}{401}\textup{)}.
+\end{enumerate}
+\end{theorem}
+
+Indeed, we show in Proposition~\ref{prop:exact-lim1} below that $\varprojlim_n (M_n \otimes_{R_K} N_n) = 0$ and that multiplication induces a canonical $K$-linear isomorphism
+\[
+  \Rlim_n (M_n \otimes_{R_K} N_n) \;\cong\; \frac{K^{\N}}{K^{(\N)}},
+\]
+which has dimension $|K|^{\aleph_0}$ over $K$.
+By contrast, when the transition maps are surjective—the strict Mittag-Leffler regime—vanishing of $\Rlim$ on the termwise tensor product holds unconditionally over every commutative ring, without coherence or flatness hypotheses:
+
+\begin{proposition}[Surjective-tower sharpness; \leandecl{lim1Zero\_\allowbreak{}tensor\_\allowbreak{}of\_\allowbreak{}surjective}{517}]\label{prop:surj}
+Let $R$ be any commutative ring, and let $(M_n, f_n)$ and $(N_n, g_n)$ be countable inverse towers of $R$-modules. If $f_n : M_{n+1} \to M_n$ and $g_n : N_{n+1} \to N_n$ are surjective for every $n \in \N$, then $\Rlim_n (M_n \otimes_R N_n) = 0$.
+\end{proposition}
+
+\subsection*{Conceptual mechanism and organization}
+The counterexample exploits the asymmetry between controlling a \emph{single} branch of $\N \times \{0, 1\}$ and controlling \emph{both} branches simultaneously modulo finite discrepancy.
+Along the single branch $b = 0$, any prescribed sequence of increments $y_n \in E_{0, n}$ stabilizes pointwise at every coordinate $(k, 0)$ (since $y_n(k, 0) = 0$ for all $n > k$); because the values on the opposite branch $b = 1$ are completely unconstrained by membership in $E_{0, n}$, we may mirror the stabilized sum $s_{k+1}(k, 0)$ identically onto $(k, 1)$, achieving $\disc(x_0) = \emptyset$ and hence $x_0 \in R_K$.
+Symmetrically, $\Rlim_n E_{1, n} = 0$ by mirroring the $b = 1$ branch onto $b = 0$.
+In the termwise tensor product $E_{0, n} \otimes_{R_K} E_{1, n} \cong e_{0, n} e_{1, n} R_K$, however, elements must vanish simultaneously on $\{0, \dots, n - 1\} \times \{0\}$ \emph{and} $\{0, \dots, n - 1\} \times \{1\}$.
+One can therefore prescribe independent asymptotic sums along the two branches—for instance $1$ along $\N \times \{0\}$ and $0$ along $\N \times \{1\}$ via the increments $\delta_{(n, 0)} \otimes e_{1, n}$—leaving no freedom to repair the resulting infinite discrepancy set $\disc(r_0) = \N$.
+
+Note also that although the original question in~\cite{Han20} does not need to specify commutativity of $R$ in order to phrase coherence, a commutative Boolean ring is simultaneously left and right coherent (and indeed commutative von Neumann regular and semihereditary~\cite{Gla89,Goo91}), while commutativity allows the symmetric termwise tensor product $M_n \otimes_R N_n$ of arbitrary $R$-modules; thus Theorem~\ref{thm:field} refutes both the commutative and the two-sided bimodule formulations at once.
+
+The remainder of the paper is organized as follows.
+Section~\ref{sec:coherence} proves the idempotent-ideal lemmas and establishes the von Neumann regularity and coherence of $R_K$.
+Section~\ref{sec:towers} introduces the principal-ideal towers $(E_{b, n}, \iota_{b, n})$, proves $\Rlim_n E_{b, n} = 0$ for each $b \in \{0, 1\}$, and proves $\Rlim_n (E_{0, n} \otimes_{R_K} E_{1, n}) \ne 0$, completing the proofs of Theorems~\ref{thm:main} and~\ref{thm:field} together with the exact computation of $\Rlim_n (M_n \otimes_{R_K} N_n)$.
+Section~\ref{sec:sharpness} proves Proposition~\ref{prop:surj} and analyzes the Stone-duality geometry, failure of a naive derived-limit Künneth formula, and Mittag-Leffler and cardinality sharpness.
+Section~\ref{sec:lean} records the complete declaration-level alignment with \texttt{Mathoverflow372953.lean} and independent kernel verification.
+
+\section{Idempotent Ideals and Coherence of the Tail-Coupled Ring}\label{sec:coherence}
+
+Throughout the formalization we index the two branches of $\N \times \{0, 1\}$ by \texttt{Bool} = $\{\texttt{false}, \texttt{true}\}$, identifying $0$ with \texttt{false} and $1$ with \texttt{true}.
+We begin with the elementary homological properties of principal ideals generated by idempotents in an arbitrary commutative ring.
+
+\begin{lemma}[Principal idempotent ideals; \leandecl{finitePresentation\_\allowbreak{}span\_\allowbreak{}idempotent}{71}, \leandecl{projective\_\allowbreak{}span\_\allowbreak{}idempotent}{111}]\label{lem:idem-ideal}
+Let $R$ be a commutative ring and let $e \in R$ be an idempotent ($e^2 = e$).
+Then the principal ideal $I := eR = (e) \subseteq R$ is finitely presented, finitely generated, projective, and flat as an $R$-module.
+\end{lemma}
+
+\begin{proof}
+Define the $R$-linear map $p : R \to I$ by $p(r) := e r \in I$, and let $i : I \hookrightarrow R$ denote the inclusion.
+For every $x \in I$, write $x = e r$ with $r \in R$; then $p(i(x)) = e(e r) = e^2 r = e r = x$.
+Thus $p \circ i = \id_I$, so $p$ is surjective and splits $i$.
+In particular $I$ is a direct summand of the free rank-$1$ module $R$, hence projective (and therefore flat by Lazard/projective flatness).
+
+Furthermore, $I$ is generated as an $R$-module by the single element $e$, and the kernel of the corresponding surjection $\varphi : R \to I$, $\varphi(r) = r e$, is the principal ideal $(1 - e)$:
+\begin{itemize}[nosep]
+  \item for every $r \in R$, $\varphi(r(1 - e)) = r(1 - e)e = r(e - e^2) = 0$;
+  \item conversely, if $r e = 0$, then $r = r \cdot 1 - r e = r(1 - e) \in (1 - e)$.
+\end{itemize}
+Therefore both $I$ and $\ker(\varphi)$ are generated by one-element sets, so $I$ is finitely presented (and in particular finitely generated) as an $R$-module.
+\end{proof}
+
+We now construct the tail-coupled ring $R_K$ and verify that it is commutative von Neumann regular and hence coherent.
+
+\begin{definition}[Tail-coupled ring; \leandecl{tailCoupleSubring}{131}, \leandecl{TailCoupleRing}{153}]\label{def:RK}
+Let $K$ be a field. For any function $a : \N \times \{0, 1\} \to K$, define its \emph{discrepancy set}
+\[
+  \disc(a) := \{k \in \N : a(k, 0) \ne a(k, 1)\} \subseteq \N.
+\]
+The \emph{tail-coupled ring} over $K$ is the subset $R_K := \{a : \N \times \{0, 1\} \to K \mid \disc(a) \text{ is finite}\}$ of the product ring $\prod_{\N \times \{0, 1\}} K$.
+\end{definition}
+
+\begin{lemma}[Subring and Boolean case; \leandecl{tailCoupleSubring}{131}]\label{lem:subring}
+For every field $K$, $R_K$ is a commutative subring of $\prod_{\N \times \{0, 1\}} K$.
+When $K = \F_2$, every element $r \in R_{\F_2}$ satisfies $r^2 = r$, so $R_{\F_2}$ is a commutative Boolean ring \textup{(}\leandecl{isBoolean\_\allowbreak{}tailCoupleRing\_\allowbreak{}zmod2}{225}\textup{)}.
+\end{lemma}
+
+\begin{proof}
+The constant functions $0$ and $1$ satisfy $\disc(0) = \disc(1) = \emptyset$, which is finite.
+For any $a, b \in R_K$:
+\begin{itemize}[nosep]
+  \item if $k \notin \disc(a) \cup \disc(b)$, then $a(k, 0) = a(k, 1)$ and $b(k, 0) = b(k, 1)$, so $(a + b)(k, 0) = (a + b)(k, 1)$ and $(a b)(k, 0) = (a b)(k, 1)$; hence $\disc(a + b) \subseteq \disc(a) \cup \disc(b)$ and $\disc(a b) \subseteq \disc(a) \cup \disc(b)$ are finite;
+  \item since negation on $K$ is injective, $\disc(-a) = \disc(a)$ is finite.
+\end{itemize}
+Thus $R_K$ is a subring of the commutative ring $\prod_{\N \times \{0, 1\}} K$, hence a commutative ring (with $1 \ne 0$ because $K$ is a field).
+When $K = \F_2$, every element $x \in \F_2 = \{0, 1\}$ satisfies $x^2 = x$, so $(r^2)(p) = r(p)^2 = r(p)$ for all $p \in \N \times \{0, 1\}$ and all $r \in R_{\F_2}$.
+\end{proof}
+
+\begin{remark}[Algebraic identification of $R_K$]\label{rem:pullback}
+Writing $K^{\N} = \prod_{k \in \N} K$ for the full sequence algebra and $K^{(\N)} = \bigoplus_{k \in \N} K$ for the ideal of finitely supported sequences, $R_K$ is isomorphic to the fiber product (subdirect square)
+\[
+  R_K \;\cong\; K^{\N} \times_{K^{\N} / K^{(\N)}} K^{\N} \;=\; \bigl\{(a_0, a_1) \in K^{\N} \times K^{\N} : a_0 - a_1 \in K^{(\N)}\bigr\},
+\]
+and splits as a $K$-vector space as $\Delta(K^{\N}) \oplus (K^{(\N)} \times \{0\})$, where $\Delta : K^{\N} \hookrightarrow R_K$ is the diagonal subring of zero-discrepancy functions.
+In particular $|R_K| = |K|^{\aleph_0} \ge 2^{\aleph_0}$.
+\end{remark}
+
+\begin{lemma}[Von Neumann regularity and idempotent generation; \leandecl{exists\_\allowbreak{}idempotent\_\allowbreak{}span\_\allowbreak{}singleton}{157}, \leandecl{exists\_\allowbreak{}idempotent\_\allowbreak{}of\_\allowbreak{}fg}{178}]\label{lem:vnr}
+Let $K$ be a field.
+\begin{enumerate}[label=\textup{(\roman*)},nosep]
+  \item For every $a \in R_K$, there exists $u \in R_K$ such that $e := a u \in R_K$ satisfies $e^2 = e$, $e a = a$, and $(a) = (e)$.
+  \item Every finitely generated ideal $I \subseteq R_K$ is of the form $I = (e)$ for a single idempotent $e \in R_K$ ($e^2 = e$).
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(i) Given $a \in R_K$, define $u : \N \times \{0, 1\} \to K$ pointwise by
+\[
+  u(p) := \begin{cases} a(p)^{-1} & \text{if } a(p) \ne 0, \\ 0 & \text{if } a(p) = 0. \end{cases}
+\]
+If $a(k, 0) = a(k, 1)$ then $u(k, 0) = u(k, 1)$, so $\disc(u) \subseteq \disc(a)$ (in fact equality holds because $x \mapsto u_x$ is an involution on $K$).
+Since $\disc(a)$ is finite, $u \in R_K$.
+Put $e := a u \in R_K$.
+For every $p \in \N \times \{0, 1\}$, $e(p) = 1$ if $a(p) \ne 0$ and $e(p) = 0$ if $a(p) = 0$; in both cases $e(p)^2 = e(p)$ and $e(p) a(p) = a(p)$.
+Thus $e^2 = e$ and $e a = a$.
+Consequently $a = e a \in (e)$ and $e = a u \in (a)$, so $(a) = (e)$.
+
+(ii) Write $I = (s)$ for a finite subset $s \subseteq R_K$ and induct on $|s|$.
+If $s = \emptyset$, then $I = (0)$ and $0^2 = 0$.
+For an induction step $s = \{a\} \cup s'$ with $a \notin s'$, the induction hypothesis gives an idempotent $e_2 \in R_K$ with $(s') = (e_2)$, and part~(i) gives an idempotent $e_1 \in R_K$ with $(a) = (e_1)$.
+Define the Boolean join idempotent $e := e_1 + e_2 - e_1 e_2 \in R_K$.
+Using $e_1^2 = e_1$, $e_2^2 = e_2$, and commutativity of $R_K$, direct expansion gives
+\begin{align*}
+  e^2 &= e_1^2 + e_2^2 + e_1^2 e_2^2 + 2 e_1 e_2 - 2 e_1^2 e_2 - 2 e_1 e_2^2 \\
+      &= e_1 + e_2 + e_1 e_2 + 2 e_1 e_2 - 2 e_1 e_2 - 2 e_1 e_2 = e_1 + e_2 - e_1 e_2 = e,
+\end{align*}
+as well as
+\[
+  e e_1 = e_1^2 + e_2 e_1 - e_1^2 e_2 = e_1, \qquad e e_2 = e_1 e_2 + e_2^2 - e_1 e_2^2 = e_2.
+\]
+Hence $e_1 = e e_1 \in (e)$ and $e_2 = e e_2 \in (e)$, giving $(e_1) + (e_2) \subseteq (e)$, while $e = e_1 + e_2 - e_1 e_2 \in (e_1) + (e_2)$ gives $(e) \subseteq (e_1) + (e_2)$.
+Therefore $I = (a) + (s') = (e_1) + (e_2) = (e)$.
+\end{proof}
+
+\begin{proposition}[Coherence of $R_K$; \leandecl{isCoherent\_\allowbreak{}tailCoupleRing}{219}]\label{prop:coherent}
+For every field $K$, the commutative ring $R_K$ is coherent (and indeed semihereditary: every finitely generated ideal of $R_K$ is projective and finitely presented).
+\end{proposition}
+
+\begin{proof}
+Let $I \subseteq R_K$ be a finitely generated ideal.
+By Lemma~\ref{lem:vnr}(ii), $I = (e)$ for an idempotent $e \in R_K$ with $e^2 = e$.
+By Lemma~\ref{lem:idem-ideal}, $I$ is finitely presented (and projective) as an $R_K$-module.
+\end{proof}
+
+\section{The Two Idempotent-Ideal Towers and Their Tensor Product}\label{sec:towers}
+
+Fix a field $K$. We now build the two branch towers $(E_{0, n}, \iota_{0, n})$ and $(E_{1, n}, \iota_{1, n})$ of principal ideals of $R_K$.
+
+\begin{definition}[Branch idempotents and towers; \leandecl{idem}{236}, \leandecl{TowerMod}{252}, \leandecl{towerMap}{286}]\label{def:towers}
+For each $b \in \{0, 1\}$ and $n \in \N$, define $e_{b, n} : \N \times \{0, 1\} \to K$ by~\eqref{eq:ebn}: $e_{b, n}(k, c) = 0$ if $c = b$ and $k < n$, and $e_{b, n}(k, c) = 1$ otherwise.
+For every $k \ge n$ we have $e_{b, n}(k, 0) = 1 = e_{b, n}(k, 1)$, so $\disc(e_{b, n}) \subseteq \{0, 1, \dots, n - 1\}$ is finite and $e_{b, n} \in R_K$.
+Define the principal ideal $E_{b, n} := e_{b, n} R_K = (e_{b, n}) \subseteq R_K$.
+\end{definition}
+
+\begin{lemma}[Module structure and membership; \leandecl{idem\_\allowbreak{}mul\_\allowbreak{}self}{243}, \leandecl{mem\_\allowbreak{}towerMod\_\allowbreak{}iff}{255}]\label{lem:tower-props}
+For every $b \in \{0, 1\}$ and $n \in \N$:
+\begin{enumerate}[label=\textup{(\roman*)},nosep]
+  \item $e_{b, n}^2 = e_{b, n}$, so $E_{b, n}$ is a cyclic $R_K$-module that is finitely presented, finitely generated, projective, and flat \textup{(}via instances \leandecl{inst\allowbreak{}Finite\allowbreak{}Presentation\allowbreak{}Tower\allowbreak{}Mod}{269}, \leandecl{inst\allowbreak{}Finite\allowbreak{}Tower\allowbreak{}Mod}{273}, \leandecl{inst\allowbreak{}Projective\allowbreak{}Tower\allowbreak{}Mod}{277}, and \leandecl{inst\allowbreak{}Flat\allowbreak{}Tower\allowbreak{}Mod}{281}\textup{)};
+  \item an element $r \in R_K$ lies in $E_{b, n}$ if and only if $r(k, b) = 0$ for all $k < n$;
+  \item $E_{b, n+1} \subseteq E_{b, n}$, so the inclusion $\iota_{b, n} : E_{b, n+1} \hookrightarrow E_{b, n}$ \textup{(}\leandecl{towerMap}{286}\textup{)} is a well-defined injective $R_K$-linear map (with strictly smaller image, since $\delta_{(n, b)} \in E_{b, n} \setminus E_{b, n+1}$).
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(i) Since $e_{b, n}(p) \in \{0, 1\}$ for every $p \in \N \times \{0, 1\}$, we have $e_{b, n}^2 = e_{b, n}$; the module properties follow immediately from Lemma~\ref{lem:idem-ideal}.
+
+(ii) If $r = e_{b, n} s$ for some $s \in R_K$, then for every $k < n$ we have $r(k, b) = e_{b, n}(k, b) s(k, b) = 0 \cdot s(k, b) = 0$.
+Conversely, suppose $r \in R_K$ satisfies $r(k, b) = 0$ for all $k < n$.
+For any $(k, c) \in \N \times \{0, 1\}$, if $c = b$ and $k < n$ then $e_{b, n}(k, c) r(k, c) = 0 = r(k, b) = r(k, c)$, while otherwise $e_{b, n}(k, c) r(k, c) = 1 \cdot r(k, c) = r(k, c)$.
+Hence $r = e_{b, n} r \in E_{b, n}$.
+
+(iii) If $r \in E_{b, n+1}$, then $r(k, b) = 0$ for all $k < n + 1$, hence in particular for all $k < n$, so $r \in E_{b, n}$ by~(ii).
+Since inclusion preserves addition and $R_K$-scalar multiplication, $\iota_{b, n}$ is $R_K$-linear.
+\end{proof}
+
+\subsection{Factorwise vanishing of $\Rlim$}
+Although each tower $(E_{b, n}, \iota_{b, n})$ fails the Mittag-Leffler condition (its transition maps are strict inclusions $E_{b, n+1} \subsetneq E_{b, n}$), its first derived inverse limit vanishes by mirroring the stabilized partial sums onto the complementary branch $1 - b$.
+
+\begin{proposition}[Vanishing of $\Rlim$ on each branch; \leandecl{lim1Zero\_\allowbreak{}towerMod}{316}]\label{prop:lim1-factor}
+For every field $K$ and each $b \in \{0, 1\}$, one has $\Rlim_n E_{b, n} = 0$: for every sequence $y = (y_n)_{n \in \N} \in \prod_{n \in \N} E_{b, n}$, there exists $x = (x_n)_{n \in \N} \in \prod_{n \in \N} E_{b, n}$ such that $x_n - \iota_{b, n}(x_{n+1}) = y_n$ for all $n \in \N$.
+\end{proposition}
+
+\begin{proof}
+Fix $y = (y_n)_{n \in \N} \in \prod_{n \in \N} E_{b, n}$.
+Define the sequence of partial sums $(s_n)_{n \in \N}$ in $R_K$ (\leandecl{partSum}{297}) recursively by
+\[
+  s_0 := 0, \qquad s_{n+1} := s_n + y_n \quad (n \in \N).
+\]
+We first verify stabilization along the $b$-branch (\leandecl{partSum\_\allowbreak{}stabilizes}{302}):
+\begin{equation}\label{eq:stab}
+  s_n(k, b) = s_{k+1}(k, b) \qquad \text{for all } k, n \in \N \text{ with } k < n.
+\end{equation}
+Write $n = k + 1 + d$ with $d \in \N$ and induct on $d$.
+The base case $d = 0$ is immediate.
+For the step $d \mapsto d + 1$, put $m := k + 1 + d$; since $k < m$ and $y_m \in E_{b, m}$, Lemma~\ref{lem:tower-props}(ii) gives $y_m(k, b) = 0$, so
+\[
+  s_{m+1}(k, b) = s_m(k, b) + y_m(k, b) = s_m(k, b) = s_{k+1}(k, b)
+\]
+by the inductive hypothesis, proving~\eqref{eq:stab}.
+
+Now define $x_0 : \N \times \{0, 1\} \to K$ by copying the stabilized value at $(k, b)$ onto both branches:
+\[
+  x_0(k, c) := s_{k+1}(k, b) \qquad (k \in \N,\; c \in \{0, 1\}).
+\]
+For every $k \in \N$ we have $x_0(k, 0) = s_{k+1}(k, b) = x_0(k, 1)$, so $\disc(x_0) = \emptyset$ is finite; thus $x_0 \in R_K$.
+For each $n \in \N$, set $x_n := x_0 - s_n \in R_K$.
+\begin{itemize}[nosep]
+  \item \emph{Membership in $E_{b, n}$:} if $k < n$, then by~\eqref{eq:stab},
+  \[
+    x_n(k, b) = x_0(k, b) - s_n(k, b) = s_{k+1}(k, b) - s_{k+1}(k, b) = 0,
+  \]
+  so $x_n \in E_{b, n}$ by Lemma~\ref{lem:tower-props}(ii).
+  \item \emph{Shift equation:} for every $n \in \N$,
+  \[
+    x_n - \iota_{b, n}(x_{n+1}) = (x_0 - s_n) - \bigl(x_0 - (s_n + y_n)\bigr) = y_n
+  \]
+  in $E_{b, n}$ (as equality in the subtype $E_{b, n} \subseteq R_K$ reduces to equality in $R_K$).
+\end{itemize}
+Therefore $\Delta_{\iota_b}$ is surjective and $\Rlim_n E_{b, n} = 0$.
+\end{proof}
+
+\subsection{Non-vanishing of $\Rlim$ on the termwise tensor product}
+Set $(M_n, f_n) := (E_{0, n}, \iota_{0, n})$ and $(N_n, g_n) := (E_{1, n}, \iota_{1, n})$.
+To detect nontrivial classes in $\Rlim_n (M_n \otimes_{R_K} N_n)$ without any abstract isomorphism machinery, we use the canonical multiplication homomorphisms $\mu_n : M_n \otimes_{R_K} N_n \to R_K$.
+
+\begin{lemma}[Multiplication maps on the tensor tower; \leandecl{mulLift}{333}, \leandecl{mulLift\_\allowbreak{}comp\_\allowbreak{}map}{348}, \leandecl{mulLift\_\allowbreak{}eval\_\allowbreak{}eq\_\allowbreak{}zero}{358}]\label{lem:mullift}
+For each $n \in \N$, the $R_K$-bilinear map $M_n \times N_n \to R_K$, $(u, v) \mapsto u v$, induces a unique $R_K$-linear map $\mu_n : M_n \otimes_{R_K} N_n \to R_K$ satisfying $\mu_n(u \otimes v) = u v$ for all $u \in M_n$, $v \in N_n$. Moreover:
+\begin{enumerate}[label=\textup{(\roman*)},nosep]
+  \item for every $n \in \N$ and $z \in M_{n+1} \otimes_{R_K} N_{n+1}$, $\mu_n\bigl((f_n \otimes g_n)(z)\bigr) = \mu_{n+1}(z)$;
+  \item for every $n \in \N$, $z \in M_n \otimes_{R_K} N_n$, $k < n$, and $c \in \{0, 1\}$, $(\mu_n(z))(k, c) = 0$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Bilinearity over $R_K$ is immediate from distributivity, associativity, and commutativity of multiplication in $R_K$, yielding $\mu_n$ by the universal property of the tensor product.
+
+(i) Both $\mu_n \circ (f_n \otimes g_n)$ and $\mu_{n+1}$ are additive maps $M_{n+1} \otimes_{R_K} N_{n+1} \to R_K$ sending $0 \mapsto 0$, and on every pure tensor $u \otimes v$ ($u \in M_{n+1}$, $v \in N_{n+1}$) one has
+\[
+  \mu_n\bigl((f_n \otimes g_n)(u \otimes v)\bigr) = \mu_n\bigl(f_n(u) \otimes g_n(v)\bigr) = u v = \mu_{n+1}(u \otimes v),
+\]
+since $f_n$ and $g_n$ are inclusions into $R_K$. Hence~(i) holds on all of $M_{n+1} \otimes_{R_K} N_{n+1}$.
+
+(ii) For fixed $k < n$ and $c \in \{0, 1\}$, evaluation $z \mapsto (\mu_n(z))(k, c)$ is additive and sends $0 \mapsto 0$.
+For any pure tensor $u \otimes v$ with $u \in M_n = E_{0, n}$ and $v \in N_n = E_{1, n}$, Lemma~\ref{lem:tower-props}(ii) gives $u(k, 0) = 0$ and $v(k, 1) = 0$:
+\begin{itemize}[nosep]
+  \item if $c = 0$, then $(\mu_n(u \otimes v))(k, 0) = u(k, 0) v(k, 0) = 0 \cdot v(k, 0) = 0$;
+  \item if $c = 1$, then $(\mu_n(u \otimes v))(k, 1) = u(k, 1) v(k, 1) = u(k, 1) \cdot 0 = 0$.
+\end{itemize}
+By induction on sums of pure tensors, $(\mu_n(z))(k, c) = 0$ for all $z \in M_n \otimes_{R_K} N_n$.
+\end{proof}
+
+\begin{proposition}[Non-vanishing of $\Rlim$ on the tensor tower; \leandecl{not\_\allowbreak{}lim1Zero\_\allowbreak{}tensor}{401}]\label{prop:not-lim1}
+For every field $K$, $\Rlim_n (M_n \otimes_{R_K} N_n) \ne 0$.
+\end{proposition}
+
+\begin{proof}
+For each $n \in \N$, define the singleton indicator $\delta_n : \N \times \{0, 1\} \to K$ (\leandecl{singleFalse}{375}) by
+\[
+  \delta_n(k, c) := \begin{cases} 1 & \text{if } k = n \text{ and } c = 0, \\ 0 & \text{otherwise}. \end{cases}
+\]
+For every $k \ne n$ we have $\delta_n(k, 0) = 0 = \delta_n(k, 1)$, so $\disc(\delta_n) = \{n\}$ is finite and $\delta_n \in R_K$.
+Moreover:
+\begin{itemize}[nosep]
+  \item for every $k < n$, $k \ne n$ implies $\delta_n(k, 0) = 0$, so $\delta_n \in M_n$ by Lemma~\ref{lem:tower-props}(ii) (\leandecl{singleFalse\_\allowbreak{}mem\_\allowbreak{}towerMod}{382});
+  \item $\delta_n e_{1, n} = \delta_n$ in $R_K$ (\leandecl{singleFalse\_\allowbreak{}mul\_\allowbreak{}idem\_\allowbreak{}true}{389}): at $(k, c) = (n, 0)$ one has $e_{1, n}(n, 0) = 1$ (since $0 \ne 1$) and thus $1 \cdot 1 = 1$, while at every other $(k, c) \ne (n, 0)$ one has $\delta_n(k, c) = 0$ and thus $0 \cdot e_{1, n}(k, c) = 0$.
+\end{itemize}
+Since $e_{1, n} \in N_n$, we may form the witness sequence
+\[
+  w = (w_n)_{n \in \N} \in \prod_{n \in \N} (M_n \otimes_{R_K} N_n), \qquad w_n := \delta_n \otimes e_{1, n}.
+\]
+
+Suppose for the sake of contradiction that $\Rlim_n (M_n \otimes_{R_K} N_n) = 0$, so there exists a sequence $z = (z_n)_{n \in \N} \in \prod_{n \in \N} (M_n \otimes_{R_K} N_n)$ satisfying $z_n - (f_n \otimes g_n)(z_{n+1}) = w_n$ for every $n \in \N$.
+Applying $\mu_n$ and using Lemma~\ref{lem:mullift}(i) yields, for all $n \in \N$,
+\begin{equation}\label{eq:step}
+  \mu_n(z_n) - \mu_{n+1}(z_{n+1}) = \mu_n(w_n) = \delta_n e_{1, n} = \delta_n.
+\end{equation}
+Set $r_0 := \mu_0(z_0) \in R_K$. Summing~\eqref{eq:step} for $0 \le j < m$ gives the telescoping identity
+\[
+  r_0 - \mu_m(z_m) = \sum_{j=0}^{m-1} \delta_j \qquad (m \in \N).
+\]
+In particular, by induction on $m$ (using the algebraic rearrangement $r_0 - \mu_{m+1}(z_{m+1}) = (r_0 - \mu_m(z_m)) + \delta_m$):
+\begin{enumerate}[label=\textup{(\alph*)},nosep]
+  \item for all $m \le k$ and $c \in \{0, 1\}$, $(r_0 - \mu_m(z_m))(k, c) = 0$ (since every summand has $j < m \le k$, hence $j \ne k$);
+  \item for all $k < m$, $(r_0 - \mu_m(z_m))(k, 0) = 1$ and $(r_0 - \mu_m(z_m))(k, 1) = 0$ (the single term $j = k$ contributes $\delta_k(k, 0) = 1$ and $\delta_k(k, 1) = 0$, while all terms $j \ne k$ contribute $0$).
+\end{enumerate}
+Now let $k \in \N$ be arbitrary and take $m = k + 1 > k$ in~(b):
+\[
+  r_0(k, 0) - (\mu_{k+1}(z_{k+1}))(k, 0) = 1, \qquad r_0(k, 1) - (\mu_{k+1}(z_{k+1}))(k, 1) = 0.
+\]
+By Lemma~\ref{lem:mullift}(ii) (as $k < k + 1$), $(\mu_{k+1}(z_{k+1}))(k, 0) = 0$ and $(\mu_{k+1}(z_{k+1}))(k, 1) = 0$.
+Hence
+\[
+  r_0(k, 0) = 1 \quad \text{and} \quad r_0(k, 1) = 0 \qquad \text{for every } k \in \N.
+\]
+Since $1 \ne 0$ in the field $K$, it follows that $r_0(k, 0) \ne r_0(k, 1)$ for all $k \in \N$, so $\disc(r_0) = \N$ is infinite.
+This contradicts $r_0 \in R_K$, proving $\Rlim_n (M_n \otimes_{R_K} N_n) \ne 0$.
+\end{proof}
+
+\begin{proof}[Proof of Theorems~\ref{thm:field} and~\ref{thm:main}]
+Theorem~\ref{thm:field} combines Lemma~\ref{lem:subring} and Proposition~\ref{prop:coherent} for~(i), Lemma~\ref{lem:tower-props}(i) for~(ii), Proposition~\ref{prop:lim1-factor} (applied to $b = 0$ and $b = 1$) for~(iii), and Proposition~\ref{prop:not-lim1} for~(iv).
+Specializing Theorem~\ref{thm:field} to $K = \F_2$ (or, in an arbitrary Grothendieck/Lean type universe $\mathcal{U}$, the universe-lifted two-element field $\mathrm{ULift}(\F_2) \in \mathcal{U}$) yields a coherent commutative Boolean ring $R_{\F_2}$ and inverse towers $(M_n, f_n)$ and $(N_n, g_n)$ of finitely generated flat $R_{\F_2}$-modules refuting the universal implication in Theorem~\ref{thm:main}.
+\end{proof}
+
+We also record the complete computation of the limit and first derived limit of all three towers $(M_n)$, $(N_n)$, and $(M_n \otimes_{R_K} N_n)$; this strengthens Proposition~\ref{prop:not-lim1} by identifying the exact obstruction group.
+
+\begin{proposition}[Exact computation of $\varprojlim$ and $\Rlim$]\label{prop:exact-lim1}
+Let $K$ be a field, and retain the notation of Theorem~\ref{thm:field}. For each $n \in \N$, set $J_n := e_{0, n} e_{1, n} R_K = \{r \in R_K : r(k, 0) = r(k, 1) = 0 \text{ for all } k < n\}$. Then:
+\begin{enumerate}[label=\textup{(\roman*)},nosep]
+  \item $\mu_n : M_n \otimes_{R_K} N_n \xrightarrow{\,\sim\,} J_n$ is an isomorphism of $R_K$-modules commuting with the transition maps;
+  \item $\varprojlim_n M_n \cong \bigcap_{n \in \N} E_{0, n} = \{r \in R_K : r(k, 0) = 0 \;\forall k\} \cong K^{(\N)}$ and $\varprojlim_n N_n \cong \bigcap_{n \in \N} E_{1, n} = \{r \in R_K : r(k, 1) = 0 \;\forall k\} \cong K^{(\N)}$;
+  \item $\varprojlim_n (M_n \otimes_{R_K} N_n) = 0$, and there is a canonical $R_K$-module isomorphism
+  \[
+    \Rlim_n (M_n \otimes_{R_K} N_n) \;\cong\; \frac{\prod_{\N \times \{0, 1\}} K}{R_K} \;\cong\; \frac{K^{\N}}{K^{(\N)}}.
+  \]
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(i) The $R_K$-linear map $\nu_n : J_n \to M_n \otimes_{R_K} N_n$, $\nu_n(r) := (e_{0, n} r) \otimes e_{1, n}$, satisfies $\mu_n(\nu_n(r)) = e_{0, n} e_{1, n} r = r$ for all $r \in J_n$, while for any $u \in M_n$ and $v \in N_n$ we have $u = e_{0, n} u$ and $v = e_{1, n} v$, so
+\[
+  \nu_n(\mu_n(u \otimes v)) = (e_{0, n} u v) \otimes e_{1, n} = (v \cdot u) \otimes e_{1, n} = u \otimes (v e_{1, n}) = u \otimes v.
+\]
+
+(ii) Since the transitions are inclusions, $\varprojlim_n E_{0, n} = \bigcap_{n \in \N} E_{0, n}$ consists of all $r \in R_K$ with $r(k, 0) = 0$ for every $k \in \N$; for such $r$, finiteness of $\disc(r) = \{k \in \N : r(k, 1) \ne 0\}$ says precisely that $k \mapsto r(k, 1)$ lies in $K^{(\N)}$, and symmetrically for $E_{1, n}$.
+
+(iii) By~(i), $\varprojlim_n (M_n \otimes_{R_K} N_n) \cong \bigcap_{n \in \N} J_n = 0$.
+Define the $R_K$-linear infinite-sum map $\Sigma : \prod_{n \in \N} J_n \to \prod_{\N \times \{0, 1\}} K$ by $(\Sigma(w))(k, c) := \sum_{n=0}^{k} w_n(k, c)$ (the tail $n > k$ vanishes because $w_n \in J_n$).
+Then $\Sigma$ is surjective: any $h \in \prod_{\N \times \{0, 1\}} K$ equals $\Sigma(w)$ for $w_n$ supported on $\{n\} \times \{0, 1\}$ with $w_n(n, c) = h(n, c)$ (each $w_n$ has $\disc(w_n) \subseteq \{n\}$, hence lies in $J_n$).
+For any $z \in \prod_{n \in \N} J_n$, telescoping gives $\Sigma(\Delta(z)) = z_0 \in R_K$; conversely, if $\Sigma(w) = r_0 \in R_K$, then $z_n := r_0 - \sum_{m=0}^{n-1} w_m$ lies in $J_n$ for every $n \in \N$ and satisfies $z_n - z_{n+1} = w_n$.
+Thus $\Sigma^{-1}(R_K) = \im(\Delta)$, so $\Sigma$ induces $\Rlim_n J_n = \coker(\Delta) \xrightarrow{\,\sim\,} \bigl(\prod_{\N \times \{0, 1\}} K\bigr) / R_K$.
+Finally, $(a_0, a_1) \mapsto a_0 - a_1$ sends $\prod_{\N \times \{0, 1\}} K$ onto $K^{\N}$ with kernel $\Delta(K^{\N}) \subseteq R_K$ and maps $R_K$ onto $K^{(\N)}$, yielding $\bigl(\prod_{\N \times \{0, 1\}} K\bigr) / R_K \cong K^{\N} / K^{(\N)}$ (under which the witness sequence $w_n = \delta_n \otimes e_{1, n}$ of Proposition~\ref{prop:not-lim1} maps to the coset of the constant sequence $(1, 1, 1, \dots) \notin K^{(\N)}$).
+\end{proof}
+
+\section{Sharpness, Stone Duality, and Derived-Limit Künneth Failure}\label{sec:sharpness}
+
+We first prove the formalized positive companion Proposition~\ref{prop:surj}, and then explain why each feature of the counterexample in Theorem~\ref{thm:field}—failure of the Mittag-Leffler condition, uncountability of $R_K$, and non-Artinianness—is indispensable.
+
+\begin{proof}[Proof of Proposition~\ref{prop:surj}]
+We first show that $f_n \otimes g_n : M_{n+1} \otimes_R N_{n+1} \to M_n \otimes_R N_n$ is surjective for every $n \in \N$.
+Clearly $0 = (f_n \otimes g_n)(0)$, and the image of $f_n \otimes g_n$ is closed under addition.
+For any pure tensor $m' \otimes n' \in M_n \otimes_R N_n$, surjectivity of $f_n$ and $g_n$ yields $m_1 \in M_{n+1}$ and $n_1 \in N_{n+1}$ with $f_n(m_1) = m'$ and $g_n(n_1) = n'$, whence $(f_n \otimes g_n)(m_1 \otimes n_1) = m' \otimes n'$.
+By induction on sums of pure tensors, $f_n \otimes g_n$ is surjective.
+
+Now let $y = (y_n)_{n \in \N} \in \prod_{n \in \N} (M_n \otimes_R N_n)$ be arbitrary.
+Define $x_n \in M_n \otimes_R N_n$ recursively by setting $x_0 := 0$ and, given $x_n$, choosing $x_{n+1} \in M_{n+1} \otimes_R N_{n+1}$ such that $(f_n \otimes g_n)(x_{n+1}) = x_n - y_n$ (using surjectivity of $f_n \otimes g_n$).
+Then for every $n \in \N$,
+\[
+  x_n - (f_n \otimes g_n)(x_{n+1}) = x_n - (x_n - y_n) = y_n,
+\]
+so $\Delta_{f \otimes g}$ is surjective and $\Rlim_n (M_n \otimes_R N_n) = 0$.
+\end{proof}
+
+\begin{remark}[Mittag-Leffler, Artinian, and countable-ring sharpness]\label{rem:sharpness}
+Recall that a countable tower $(M_n, f_n)$ satisfies the \emph{Mittag-Leffler condition} if for every $n \in \N$ there exists $m \ge n$ such that $\im(f_{n, k} : M_k \to M_n) = \im(f_{n, m} : M_m \to M_n)$ for all $k \ge m$, where $f_{n, k}$ denotes the composite transition map~\cite[Tag~0594]{Stacks}.
+\begin{enumerate}[label=\textup{(\roman*)},nosep]
+  \item \emph{Mittag-Leffler towers.} By right exactness of the tensor product, if both $(M_n, f_n)$ and $(N_n, g_n)$ satisfy the Mittag-Leffler condition—with stabilization indices $m_1(n) \ge n$ and $m_2(n) \ge n$—then setting $m := \max(m_1(n), m_2(n))$ gives $\im(f_{n, k} \otimes g_{n, k}) = \im(f_{n, m} \otimes g_{n, m})$ for all $k \ge m$, since $\im(\alpha \otimes \beta)$ is the $R$-span of $\{a \otimes b : a \in \im(\alpha),\, b \in \im(\beta)\}$. Thus $(M_n \otimes_R N_n)$ also satisfies the Mittag-Leffler condition, and therefore $\Rlim_n (M_n \otimes_R N_n) = 0$ over any commutative ring $R$ (generalizing Proposition~\ref{prop:surj}, and covering all Artinian rings $R$, where finitely generated modules have finite length).
+  \item \emph{Necessity of uncountability.} If $R$ is a \emph{countable} ring (coherent or not) and $(M_n, f_n)$, $(N_n, g_n)$ are towers of finitely generated $R$-modules with $\Rlim_n M_n = \Rlim_n N_n = 0$, then every $M_n$ and $N_n$ is countable. By the Gray--Jensen theorem~\cite{Gra66}, \cite[Théorème~2.2]{Jen72} (a Baire-category argument on countable inverse systems of abelian groups; see also~\cite{Roo06}), $\Rlim_n M_n = 0$ implies that $(M_n, f_n)$ satisfies the Mittag-Leffler condition, and likewise for $(N_n, g_n)$; hence $\Rlim_n (M_n \otimes_R N_n) = 0$ by~(i). Consequently the continuum cardinality $|R_{\F_2}| = 2^{\aleph_0}$ is strictly minimal among all counterexamples to Hansen's question.
+  \item \emph{Asymmetric case and relation to Emmanouil's theorem.} Even over an uncountable ring, if $(M_n)$ is constant—$M_n = P$ with $f_n = \id_P$ for a single finitely presented flat (i.e., finitely generated projective) $R$-module $P$—and $\Rlim_n N_n = 0$, then $P \otimes_R -$ commutes with countable products and is exact, so $\Rlim_n (P \otimes_R N_n) \cong P \otimes_R \Rlim_n N_n = 0$. In contrast, Emmanouil~\cite{Emm96} showed that if $(N_n)$ is not Mittag-Leffler, then $\Rlim_n (R^{(\N)} \otimes_R N_n) \ne 0$ for the \emph{infinitely} generated free module $R^{(\N)}$ (and Neeman~\cite{Nee02} later used non-Mittag-Leffler phenomena to refute Roos's 1961 claim on $\varprojlim$). Theorem~\ref{thm:field} shows that one need not leave finitely generated projective modules at all once \emph{both} towers $(M_n)$ and $(N_n)$ are allowed to vary: for $N_n = E_{1, n}$, we have $\Rlim_n (P \otimes_{R_K} N_n) = 0$ for every fixed finitely generated projective $R_K$-module $P$, yet $\Rlim_n (M_n \otimes_{R_K} N_n) \ne 0$ for the rank-$\le 1$ projective tower $M_n = E_{0, n}$.
+  \item \emph{Noetherian rings.} Since $R_K$ contains the infinite family of pairwise orthogonal idempotents $\{\delta_{(n, 0)}\}_{n \in \N}$, it is coherent and von Neumann regular of Krull dimension~$0$, but not Noetherian. Over a complete local Noetherian ring $R$ (or a countable Noetherian ring, by~(ii)), finitely generated modules are linearly compact and $\Rlim$ vanishes automatically; by contrast, for arbitrary uncountable Noetherian rings, whether Hansen's question has a positive answer (note that finitely generated flat modules are then projective, and Jensen~\cite[\S2]{Jen72} constructed non-Mittag-Leffler towers of finitely generated free modules with $\Rlim = 0$ over suitable uncountable Noetherian domains) provides a natural follow-up question.
+\end{enumerate}
+\end{remark}
+
+\begin{remark}[Stone duality and glued Stone--Čech coronas]\label{rem:stone}
+For $K = \F_2$, Stone's representation theorem~\cite{Sto36} identifies the Boolean ring $R_{\F_2}$ with the ring of continuous functions $C(X, \F_2)$ (i.e., indicator functions of clopen subsets) on its compact, Hausdorff, totally disconnected prime spectrum $X := \Spec(R_{\F_2})$.
+From the fiber-product presentation $R_{\F_2} \cong \F_2^{\N} \times_{\F_2^{\N} / \F_2^{(\N)}} \F_2^{\N}$ of Remark~\ref{rem:pullback}, $X$ is the pushout in compact Hausdorff spaces
+\[
+  X \;\cong\; \beta\N \sqcup_{\beta\N \setminus \N} \beta\N,
+\]
+obtained by taking two copies $\beta\N \times \{0\}$ and $\beta\N \times \{1\}$ of the Stone--Čech compactification of the discrete space $\N$ and identifying their coronas $(\beta\N \setminus \N) \times \{0\}$ and $(\beta\N \setminus \N) \times \{1\}$ via the identity map, while keeping the isolated points $\N \times \{0\}$ and $\N \times \{1\}$ distinct.
+
+For each $b \in \{0, 1\}$, let $U_b := \N \times \{b\} \subseteq X$ (an open, discrete $F_\sigma$ subset) and let $K_{b, n} := X \setminus \{(k, b) : k < n\}$ be the decreasing sequence of clopen sets supporting $e_{b, n}$, so that $\bigcap_{n \in \N} K_{b, n} = X \setminus U_b$.
+Under the equivalence between modules over $R_{\F_2}$ and sheaves of $\F_2$-vector spaces on $X$, the ideal $E_{b, n}$ corresponds to sections of the constant sheaf $\underline{\F_2}_X$ supported on $K_{b, n}$, and the short exact sequence $0 \to E_{b, n} \to R_{\F_2} \to \F_2^n \to 0$ expresses $\Rlim_n E_{b, n}$ as the obstruction to extending arbitrary functions $U_b \to \F_2$ to continuous functions $X \to \F_2$:
+\begin{itemize}[nosep]
+  \item Each single branch $U_b$ is $C^*$-embedded in $X$~\cite{GJ60}: the fold retraction $X \to \beta\N$ collapsing $(k, 0)$ and $(k, 1)$ restricts to a homeomorphism from $\overline{U_b} = \beta\N \times \{b\}$ onto $\beta\N$, so every function $U_b \to \F_2$ extends continuously to $X$ (precisely our zero-discrepancy lift $x_0$ in Proposition~\ref{prop:lim1-factor}), giving $\Rlim_n E_{b, n} = 0$.
+  \item The disjoint union $U_0 \sqcup U_1 = \N \times \{0, 1\}$ is dense and open in $X$, with $\bigcap_{n \in \N} (K_{0, n} \cap K_{1, n}) = \beta\N \setminus \N$, and is \emph{not} $C^*$-embedded in $X$: a function $h : U_0 \sqcup U_1 \to \F_2$ extends continuously across the shared corona $\beta\N \setminus \N$ if and only if $h(k, 0) = h(k, 1)$ for all but finitely many $k \in \N$. The space of obstructions is $\F_2^{\N} / \F_2^{(\N)} \cong \Rlim_n (E_{0, n} \otimes_{R_{\F_2}} E_{1, n})$.
+\end{itemize}
+\end{remark}
+
+\begin{remark}[Failure of a derived-limit Künneth formula]\label{rem:kunneth}
+Viewed in the unbounded derived category $D(R_K)$, each $M_n$ and $N_n$ is projective (hence flat) and $\Rlim_n M_n = \Rlim_n N_n = 0$, so both derived inverse limits are concentrated in cohomological degree~$0$:
+\[
+  R\!\varprojlim_{n} M_n \;\simeq\; \varprojlim_{n} M_n \;=\; \bigoplus_{k \in \N} K \cdot \delta_{(k, 1)},
+  \qquad
+  R\!\varprojlim_{n} N_n \;\simeq\; \varprojlim_{n} N_n \;=\; \bigoplus_{k \in \N} K \cdot \delta_{(k, 0)}.
+\]
+Both modules are flat over the von Neumann regular ring $R_K$, and since $\delta_{(k, 1)} \delta_{(\ell, 0)} = 0$ for all $k, \ell \in \N$ (with each $\delta_p$ idempotent), their derived tensor product vanishes identically in every degree:
+\[
+  \bigl(R\!\varprojlim_{n} M_n\bigr) \otimes_{R_K}^{\mathbf{L}} \bigl(R\!\varprojlim_{n} N_n\bigr) \;\simeq\; 0.
+\]
+Meanwhile, the derived inverse limit of the termwise derived tensor products $M_n \otimes_{R_K}^{\mathbf{L}} N_n \simeq M_n \otimes_{R_K} N_n \cong J_n$ is concentrated strictly in cohomological degree~$+1$:
+\[
+  R\!\varprojlim_{n} \bigl(M_n \otimes_{R_K}^{\mathbf{L}} N_n\bigr) \;\simeq\; \bigl(K^{\N} / K^{(\N)}\bigr)[-1] \;\not\simeq\; 0.
+\]
+Thus the canonical comparison morphism $(R\!\varprojlim_n M_n) \otimes_{R_K}^{\mathbf{L}} (R\!\varprojlim_n N_n) \to R\!\varprojlim_n (M_n \otimes_{R_K}^{\mathbf{L}} N_n)$ has source~$0$ and nonzero $H^1$ in its target, even for towers of cyclic projective modules over a commutative Boolean ring whose individual derived limits lie purely in degree~$0$.
+\end{remark}
+
+\section{Formal Verification in Lean 4}\label{sec:lean}
+
+The main results (Theorems~\ref{thm:main} and~\ref{thm:field} and Proposition~\ref{prop:surj}) are completely formalized in Lean~4 (\texttt{leanprover/lean4:v4.35.0-rc2}) over Mathlib in the single self-contained 562-line file \texttt{Mathoverflow372953.lean}, requiring only six minimal Mathlib imports:
+\begin{itemize}[nosep]
+  \item \texttt{Mathlib.Algebra.Field.ULift} and \texttt{Mathlib.Algebra.Field.ZMod} (for the universe-lifted field $\mathrm{ULift}(\F_2)$);
+  \item \texttt{Mathlib.Algebra.Module.FinitePresentation} (finite presentation of modules and ideals);
+  \item \texttt{Mathlib.Algebra.Module.Projective} and \texttt{Mathlib.RingTheory.Flat.Basic} (projectivity, flatness, and tensor products of modules);
+  \item \texttt{Mathlib.Data.Set.Finite.Basic} (for finiteness and infinitude of discrepancy sets in $\N$).
+\end{itemize}
+Every definition and theorem in \texttt{Mathoverflow372953} (apart from the Boolean specialization \texttt{isBoolean\_\allowbreak{}tailCoupleRing\_\allowbreak{}zmod2} at \texttt{ZMod 2}) is universe-polymorphic over an arbitrary universe parameter \texttt{u}, so Theorem~\ref{thm:main} holds uniformly for commutative rings $R : \texttt{Type u}$ and module towers $M, N : \N \to \texttt{Type u}$ in every universe~\texttt{u}.
+Table~\ref{tab:alignment} records the exact correspondence between the results in Sections~\ref{sec:intro}--\ref{sec:sharpness} and the Lean declarations in \texttt{Mathoverflow372953.lean}.
+
+\begin{table}[ht]
+\centering
+\caption{Alignment between mathematical statements and declarations in \texttt{Mathoverflow372953.lean}.}\label{tab:alignment}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\textwidth}>{\raggedright\arraybackslash}p{0.49\textwidth}r@{}}
+\toprule
+\textbf{Paper reference} & \textbf{Lean declaration (\texttt{Mathoverflow372953.*})} & \textbf{Lines} \\
+\midrule
+Definition~\ref{def:basic} & \texttt{IsCoherent}, \texttt{Lim1Zero} & 59--65 \\
+Lemma~\ref{lem:idem-ideal} & \texttt{finitePresentation\_span\_idempotent}, \texttt{projective\_span\_idempotent} & 71--127 \\
+Definition~\ref{def:RK}, Lemma~\ref{lem:subring} & \texttt{tailCoupleSubring}, \texttt{TailCoupleRing}, \texttt{isBoolean\_tailCoupleRing\_zmod2} & 131--231 \\
+Lemma~\ref{lem:vnr} & \texttt{exists\_idempotent\_span\_singleton}, \texttt{exists\_idempotent\_of\_fg} & 157--216 \\
+Proposition~\ref{prop:coherent} & \texttt{isCoherent\_tailCoupleRing} & 219--222 \\
+Definition~\ref{def:towers}, Lemma~\ref{lem:tower-props} & \texttt{idem}, \texttt{idem\_mul\_self}, \texttt{TowerMod}, \texttt{mem\_towerMod\_iff}, \texttt{towerMap} & 236--291 \\
+Lemma~\ref{lem:tower-props}(i) (instances) & \texttt{instFinitePresentationTowerMod}, \texttt{instFiniteTowerMod}, \texttt{instProjectiveTowerMod}, \texttt{instFlatTowerMod} & 269--283 \\
+Proposition~\ref{prop:lim1-factor} & \texttt{partSum}, \texttt{partSum\_stabilizes}, \texttt{lim1Zero\_towerMod} & 297--328 \\
+Lemma~\ref{lem:mullift} & \texttt{mulLift}, \texttt{mulLift\_comp\_map}, \texttt{mulLift\_eval\_eq\_zero} & 333--372 \\
+Proposition~\ref{prop:not-lim1} & \texttt{singleFalse}, \texttt{singleFalse\_mem\_towerMod}, \texttt{singleFalse\_mul\_idem\_true}, \texttt{not\_lim1Zero\_tensor} & 375--468 \\
+Theorem~\ref{thm:field} & \texttt{tailCoupleRing\_counterexample} & 473--490 \\
+Theorem~\ref{thm:main} & \texttt{mathoverflow\_372953} & 495--512 \\
+Proposition~\ref{prop:surj} & \texttt{lim1Zero\_tensor\_of\_surjective} & 517--539 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The formalization uses zero \texttt{sorry}, zero \texttt{decide} or \texttt{native\_decide} tactics, zero custom axioms, and produces zero linter warnings with \texttt{warningAsError = true} and \texttt{weak.linter.\allowbreak{}mathlibStandardSet = true}.
+Both the \texttt{\#print axioms} checks (lines~543--562) and independent kernel checking via \texttt{comparator} against the 49-line specification \texttt{Challenge.lean} verify that \texttt{mathoverflow\_\allowbreak{}372953}, \texttt{tailCoupleRing\_\allowbreak{}counterexample}, and \texttt{lim1Zero\_\allowbreak{}tensor\_\allowbreak{}of\_\allowbreak{}surjective} rely solely on Lean's three standard axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
+
+\section*{Acknowledgements}
+We thank David Hansen for posing MathOverflow question~372953, and the Mathlib community for maintaining the Lean~4 algebra and module-theory libraries on which this formalization rests.
+
+\begin{thebibliography}{14}
+
+\bibitem{Cha60}
+S.~U. Chase, \emph{Direct products of modules}, Trans. Amer. Math. Soc. \textbf{97} (1960), 457--473.
+
+\bibitem{Emm96}
+I.~Emmanouil, \emph{Mittag-Leffler condition and the vanishing of $\varprojlim^1$}, Topology \textbf{35} (1996), no.~1, 267--271.
+
+\bibitem{GJ60}
+L.~Gillman and M.~Jerison, \emph{Rings of Continuous Functions}, The University Series in Higher Mathematics, D.~Van Nostrand Co., Princeton, NJ, 1960.
+
+\bibitem{Gla89}
+S.~Glaz, \emph{Commutative Coherent Rings}, Lecture Notes in Mathematics, vol.~1371, Springer-Verlag, Berlin, 1989.
+
+\bibitem{Goo91}
+K.~R. Goodearl, \emph{von Neumann Regular Rings}, 2nd ed., Robert E. Krieger Publishing Co., Malabar, FL, 1991.
+
+\bibitem{Gra66}
+B.~I. Gray, \emph{Spaces of the same $n$-type, for all $n$}, Topology \textbf{5} (1966), 241--243.
+
+\bibitem{Han20}
+D.~Hansen, \emph{Rlim versus tensor product}, MathOverflow question~372953 (September~2020), \url{https://mathoverflow.net/questions/372953}.
+
+\bibitem{Jen72}
+C.~U. Jensen, \emph{Les foncteurs d\'eriv\'es de $\varprojlim$ et leurs applications en th\'eorie des modules}, Lecture Notes in Mathematics, vol.~254, Springer-Verlag, Berlin--New York, 1972.
+
+\bibitem{Nee02}
+A.~Neeman, \emph{A counterexample to a 1961 ``theorem'' in homological algebra}, Invent. Math. \textbf{148} (2002), no.~2, 397--420.
+
+\bibitem{Roo61}
+J.-E. Roos, \emph{Sur les foncteurs d\'eriv\'es de $\varprojlim$. Applications}, C. R. Acad. Sci. Paris \textbf{252} (1961), 3702--3704.
+
+\bibitem{Roo06}
+J.-E. Roos, \emph{Derived functors of inverse limits revisited}, J. London Math. Soc. (2) \textbf{73} (2006), no.~1, 65--83.
+
+\bibitem{Stacks}
+The Stacks Project Authors, \emph{The Stacks Project}, Tags~0594, 07KW, and~091D, \url{https://stacks.math.columbia.edu}.
+
+\bibitem{Sto36}
+M.~H. Stone, \emph{The theory of representations for Boolean algebras}, Trans. Amer. Math. Soc. \textbf{40} (1936), no.~1, 37--111.
+
+\bibitem{Wei94}
+C.~A. Weibel, \emph{An Introduction to Homological Algebra}, Cambridge Studies in Advanced Mathematics, vol.~38, Cambridge University Press, Cambridge, 1994.
+
+\end{thebibliography}
+
+\end{document}
