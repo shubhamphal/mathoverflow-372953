@@ -349,24 +349,24 @@ private lemma mulLift_comp_map (K : Type u) [Field K] (n : ℕ)
     (z : TowerMod K false (n + 1) ⊗[TailCoupleRing K] TowerMod K true (n + 1)) :
     mulLift K n (TensorProduct.map (towerMap K false n) (towerMap K true n) z) =
       mulLift K (n + 1) z := by
-  refine TensorProduct.induction_on z ?_ ?_ ?_
-  · simp
-  · intro _ _; rfl
-  · intro a b ha hb
+  induction z using TensorProduct.induction_on with
+  | zero => simp
+  | tmul _ _ => rfl
+  | add a b ha hb =>
     rw [map_add, map_add, map_add, ha, hb]
 
 private lemma mulLift_eval_eq_zero (K : Type u) [Field K] (n : ℕ)
     (z : TowerMod K false n ⊗[TailCoupleRing K] TowerMod K true n) {k : ℕ} (hk : k < n)
     (c : Bool) :
     (mulLift K n z).1 (k, c) = 0 := by
-  refine TensorProduct.induction_on z ?_ ?_ ?_
-  · simp
-  · intro u v
+  induction z using TensorProduct.induction_on with
+  | zero => simp
+  | tmul u v =>
     change u.1.1 (k, c) * v.1.1 (k, c) = 0
     cases c
     · rw [(mem_towerMod_iff u.1).mp u.2 k hk, zero_mul]
     · rw [(mem_towerMod_iff v.1).mp v.2 k hk, mul_zero]
-  · intro z₁ z₂ h₁ h₂
+  | add z₁ z₂ h₁ h₂ =>
     rw [map_add]
     change (mulLift K n z₁).1 (k, c) + (mulLift K n z₂).1 (k, c) = 0
     rw [h₁, h₂, add_zero]
@@ -521,13 +521,14 @@ theorem lim1Zero_tensor_of_surjective {R : Type u} [CommRing R]
     (hf : ∀ n, Function.Surjective (f n)) (hg : ∀ n, Function.Surjective (g n)) :
     Lim1Zero (fun n => M n ⊗[R] N n) (fun n => TensorProduct.map (f n) (g n)) := by
   have hfg : ∀ n, Function.Surjective (TensorProduct.map (f n) (g n)) := fun n z => by
-    refine TensorProduct.induction_on z ⟨0, map_zero _⟩ ?_ ?_
-    · intro m' n'
+    induction z using TensorProduct.induction_on with
+    | zero => exact ⟨0, map_zero _⟩
+    | tmul m' n' =>
       obtain ⟨m₁, rfl⟩ := hf n m'
       obtain ⟨n₁, rfl⟩ := hg n n'
       exact ⟨m₁ ⊗ₜ[R] n₁, rfl⟩
-    · rintro _ _ ⟨a, rfl⟩ ⟨b, rfl⟩
-      exact ⟨a + b, map_add _ a b⟩
+    | add _ _ ha hb =>
+      rcases ha with ⟨a, rfl⟩; rcases hb with ⟨b, rfl⟩; exact ⟨a + b, map_add _ a b⟩
   intro y
   let x : ∀ n, M n ⊗[R] N n := fun n =>
     Nat.rec 0 (fun k xk => Classical.choose (hfg k (xk - y k))) n
